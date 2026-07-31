@@ -21,7 +21,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "ssd1306.h"
+#include "ssd1306_fonts.h"
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -44,6 +46,8 @@ ADC_HandleTypeDef hadc1;
 
 I2C_HandleTypeDef hi2c1;
 
+TIM_HandleTypeDef htim2;
+
 /* USER CODE BEGIN PV */
 
 /* USER CODE END PV */
@@ -53,12 +57,66 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_ADC1_Init(void);
 static void MX_I2C1_Init(void);
+static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+// custom microsecond delay function using TIM2
+void delay_us(uint16_t us) {
+	__HAL_TIM_SET_COUNTER(&htim2, 0);
+	while (__HAL_TIM_GET_COUNTER(&htim2) < us);
+}
+
+// DHT11 communication protocol
+uint8_t DHT11_Read(uint8_t *temperature, uint8_t *humidity) {
+	uint8_t data[5] = {0};
+
+	// send start signal
+	HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET); // pull low
+	HAL_Delay(18); // wait 18ms
+	HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET); // pull high
+	delay_us(20);
+
+	// check for sensor response
+	uint8_t response = 0;
+	delay_us(40);
+	if (!(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))) {
+		delay_us(80);
+		if ((HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))) response = 1;
+		else response = -1;
+	}
+
+	// wait for the pin to go low again before reading
+	while ((HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5)));
+
+	// read 5 bytes (40 bits) of data if response is good
+	if (response == 1) {
+		for (int byte = 0; byte < 5; byte++) {
+			for (int bit = 0; bit < 8; bit++) {
+				while (!(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))); // wait for high
+				delay_us(40);
+				if (!(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))) { // if low after 40us bit is 0
+					data[byte] &= ~(1 << (7 - bit));
+				} else { // if still high bit is 1
+					data[byte] |= (1 << (7 - bit));
+					while((HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))); // wait for low
+				}
+			}
+		}
+
+		// verify checksum
+		if (data[0] + data[1] + data[2] + data[3] == data[4]) {
+			*humidity = data[0];
+			*temperature = data[2];
+			return 1; // success
+		}
+ 	}
+	return 0; // error, no response
+}
 
 /* USER CODE END 0 */
 
@@ -93,15 +151,60 @@ int main(void)
   MX_GPIO_Init();
   MX_ADC1_Init();
   MX_I2C1_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  HAL_TIM_Base_Start(&htim2);
 
+  ssd1306_Init();
+  ssd1306_Fill(Black);
+  ssd1306_UpdateScreen();
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  uint32_t last_dht_time = 0;
+  uint8_t temp = 0, hum = 0;
+
   while (1)
   {
     /* USER CODE END WHILE */
+
+	  // LIGHT SENSOR --> FAST UPDATE
+	  HAL_ADC_Start(&hadc1);
+	  HAL_ADC_PollForConversion(&hadc1, 10);
+	  uint32_t light_val = HAL_ADC_GetValue(&hadc1);
+
+	  if (light_val < 20) light_val = 20;
+	  if (light_val > 3100) light_val = 3100;
+	  uint32_t brightness_pct = 100 - ((light_val - 20) * 100 / 3090);
+
+	  char display_buffer[64];
+	  sprintf(display_buffer, "Brightness: %-3lu%%", brightness_pct);
+	  ssd1306_SetCursor(10, 10);
+	  ssd1306_WriteString(display_buffer, Font_7x10, White);
+
+	  // DHT11 SENSOR --> SLOW UPDATE
+	  // only read the sensor if 2000ms have passed
+	  if (HAL_GetTick() - last_dht_time > 2000) {
+		  last_dht_time = HAL_GetTick(); // reset the stopwatch
+
+		  if (DHT11_Read(&temp, &hum) == 1) { // if read is successful
+			  sprintf(display_buffer, "Temperature %d C", temp);
+			  ssd1306_SetCursor(10, 25);
+			  ssd1306_WriteString(display_buffer, Font_7x10, White);
+
+			  sprintf(display_buffer, "Humidity %d %%", hum);
+			  ssd1306_SetCursor(10, 40);
+			  ssd1306_WriteString(display_buffer, Font_7x10, White);
+		  } else { // if the sensor doesnt respond
+			  ssd1306_SetCursor(10, 25);
+			  ssd1306_WriteString("DHT11 Error!", Font_7x10, White);
+		  }
+	  }
+
+	  // update the screen and loop
+	  ssd1306_UpdateScreen();
+	  HAL_Delay(100);
 
     /* USER CODE BEGIN 3 */
   }
@@ -233,6 +336,51 @@ static void MX_I2C1_Init(void)
 }
 
 /**
+  * @brief TIM2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM2_Init(void)
+{
+
+  /* USER CODE BEGIN TIM2_Init 0 */
+
+  /* USER CODE END TIM2_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM2_Init 1 */
+
+  /* USER CODE END TIM2_Init 1 */
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 7;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 65535;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
+  if (HAL_TIM_Base_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim2, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim2, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM2_Init 2 */
+
+  /* USER CODE END TIM2_Init 2 */
+
+}
+
+/**
   * @brief GPIO Initialization Function
   * @param None
   * @retval None
@@ -249,7 +397,7 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
 
   /*Configure GPIO pins : PA3 PA4 */
   GPIO_InitStruct.Pin = GPIO_PIN_3|GPIO_PIN_4;
@@ -259,9 +407,9 @@ static void MX_GPIO_Init(void)
 
   /*Configure GPIO pin : PA5 */
   GPIO_InitStruct.Pin = GPIO_PIN_5;
-  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_OD;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /*Configure GPIO pin : PA6 */
