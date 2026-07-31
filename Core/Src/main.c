@@ -195,9 +195,9 @@ int main(void)
 	  if (light_val > 3100) light_val = 3100;
 	  uint32_t brightness_pct = 100 - ((light_val - 20) * 100 / 3090);
 
-	  char display_buffer[64];
-	  sprintf(display_buffer, "Brightness: %-3lu%%", brightness_pct);
-	  ssd1306_SetCursor(10, 10);
+	  char display_buffer[32];
+	  sprintf(display_buffer, "Light:%-3lu%%", brightness_pct);
+	  ssd1306_SetCursor(0, 0);
 	  ssd1306_WriteString(display_buffer, Font_7x10, White);
 
 	  // DHT11 SENSOR --> SLOW UPDATE
@@ -206,23 +206,34 @@ int main(void)
 		  last_dht_time = HAL_GetTick(); // reset the stop watch
 
 		  if (DHT11_Read(&temp, &hum) == 1) { // if read is successful
-			  sprintf(display_buffer, "Temperature %d C", temp);
-			  ssd1306_SetCursor(10, 25);
+			  sprintf(display_buffer, "Temperature: %d C        ", temp);
+			  ssd1306_SetCursor(0, 20);
 			  ssd1306_WriteString(display_buffer, Font_7x10, White);
 
-			  sprintf(display_buffer, "Humidity %d %%", hum);
-			  ssd1306_SetCursor(10, 40);
+			  sprintf(display_buffer, "Humidity: %d %%       ", hum);
+			  ssd1306_SetCursor(0, 40);
 			  ssd1306_WriteString(display_buffer, Font_7x10, White);
 		  } else {
 			  // read failed. ONLY show an error if we've never had a good reading
 			  // otherwise, just silently keep displaying tyhe last known temp/hum
 			  if (temp == 0 && hum == 0) {
-				  ssd1306_SetCursor(10, 25);
+				  ssd1306_SetCursor(0, 20);
 				  ssd1306_WriteString("Waking DHT11...", Font_7x10, White);
-				  ssd1306_SetCursor(10, 40);
+				  ssd1306_SetCursor(0, 40);
 				  ssd1306_WriteString("				  ", Font_7x10, White); // clear line
 			  }
 		  }
+	  }
+
+	  // IR SENSOR --> Presence / Motion
+	  ssd1306_SetCursor(75, 0);
+	  if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_4) == GPIO_PIN_RESET) {
+		  // active low --> reset means an object is detected
+
+		  ssd1306_WriteString("IR: [*]", Font_7x10, White);
+	  } else {
+		  // set means the path is clear
+		  ssd1306_WriteString("IR: [ ]", Font_7x10, White);
 	  }
 
 	  // update the screen and loop
