@@ -1,0 +1,25 @@
+# STM32CubeIDE Build directories (generated when compiling)
+Debug/
+Release/
+build/
+
+# Compiled Object files and binaries
+*.o
+*.d
+*.elf
+*.hex
+*.bin
+*.map
+*.list
+*.su
+
+# IDE / Eclipse specific user files
+*.launch
+.metadata/
+.settings/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+Thumbs.db
+ehthumbs.db
