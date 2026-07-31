@@ -20,7 +20,7 @@ Keep this section handy so you can easily wire everything back up if you ever ne
 |                        | SCL           | PB6                 | I2C1 Clock                                |
 | **LDR Light Sensor Circuit** | Analog Out   | PA0 (ADC1_IN0)      | Connected via voltage divider with fixed resistor |
 | **IR Sensor**          | Digital Out   | PA4                 | Configured as standard digital (Active Low) |
-| **DHT11 Sensor**       | Data Pin      | PA5                 | Configured as open‑drain with pulluup resistor |
+| **DHT11 Sensor**       | Data Pin      | PA5                 | Configured as open drain with pulluup resistor |
 |                        | VCC           | 5V or 3.3V          | Power (match specific DHT11 specs)        |
 |                        | GND           | GND                 | Ground                                    |
 
