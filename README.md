@@ -18,6 +18,7 @@ Keep this section handy so you can easily wire everything back up if you ever ne
 | **SSD1306 OLED Display** | VCC           | 3.3V                | Power                                     |
 |                        | GND           | GND                 | Ground                                    |
 |                        | SCL           | PB6                 | I2C1 Clock                                |
+|                        | SDA           | PB7                 | I2C1 Serial Data                          |
 | **LDR Light Sensor Circuit** | Analog Out   | PA0 (ADC1_IN0)      | Connected via voltage divider with fixed resistor |
 | **IR Sensor**          | Digital Out   | PA4                 | Configured as standard digital (Active Low) |
 | **DHT11 Sensor**       | Data Pin      | PA5                 | Configured as open drain with pulluup resistor |
