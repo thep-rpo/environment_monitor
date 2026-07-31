@@ -74,6 +74,7 @@ void delay_us(uint16_t us) {
 // DHT11 communication protocol
 uint8_t DHT11_Read(uint8_t *temperature, uint8_t *humidity) {
 	uint8_t data[5] = {0};
+	uint16_t timeout; // safety net
 
 	// send start signal
 	HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET); // pull low
@@ -90,20 +91,34 @@ uint8_t DHT11_Read(uint8_t *temperature, uint8_t *humidity) {
 		else response = -1;
 	}
 
-	// wait for the pin to go low again before reading
-	while ((HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5)));
+	// wait for the pin to go low again before reading, WITH timeout
+	timeout= 0;
+	while ((HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))) {
+		timeout++;
+		if (timeout > 10000) return 0; // abort if stuck
+	}
 
 	// read 5 bytes (40 bits) of data if response is good
 	if (response == 1) {
 		for (int byte = 0; byte < 5; byte++) {
 			for (int bit = 0; bit < 8; bit++) {
-				while (!(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))); // wait for high
+				// wait for high, WITH timeout
+				timeout = 0;
+				while (!(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))) {
+					timeout++;
+					if (timeout > 10000) return 0; // abort if stuck
+				}
 				delay_us(40);
 				if (!(HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))) { // if low after 40us bit is 0
 					data[byte] &= ~(1 << (7 - bit));
 				} else { // if still high bit is 1
 					data[byte] |= (1 << (7 - bit));
-					while((HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))); // wait for low
+					// wait for low, WITH timeout
+					timeout = 0;
+					while((HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_5))) {
+						timeout++;
+						if (timeout > 10000) return 0; // abort if stuck
+					}
 				}
 			}
 		}
@@ -155,6 +170,8 @@ int main(void)
   /* USER CODE BEGIN 2 */
   HAL_TIM_Base_Start(&htim2);
 
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
+
   ssd1306_Init();
   ssd1306_Fill(Black);
   ssd1306_UpdateScreen();
@@ -186,7 +203,7 @@ int main(void)
 	  // DHT11 SENSOR --> SLOW UPDATE
 	  // only read the sensor if 2000ms have passed
 	  if (HAL_GetTick() - last_dht_time > 2000) {
-		  last_dht_time = HAL_GetTick(); // reset the stopwatch
+		  last_dht_time = HAL_GetTick(); // reset the stop watch
 
 		  if (DHT11_Read(&temp, &hum) == 1) { // if read is successful
 			  sprintf(display_buffer, "Temperature %d C", temp);
@@ -196,9 +213,15 @@ int main(void)
 			  sprintf(display_buffer, "Humidity %d %%", hum);
 			  ssd1306_SetCursor(10, 40);
 			  ssd1306_WriteString(display_buffer, Font_7x10, White);
-		  } else { // if the sensor doesnt respond
-			  ssd1306_SetCursor(10, 25);
-			  ssd1306_WriteString("DHT11 Error!", Font_7x10, White);
+		  } else {
+			  // read failed. ONLY show an error if we've never had a good reading
+			  // otherwise, just silently keep displaying tyhe last known temp/hum
+			  if (temp == 0 && hum == 0) {
+				  ssd1306_SetCursor(10, 25);
+				  ssd1306_WriteString("Waking DHT11...", Font_7x10, White);
+				  ssd1306_SetCursor(10, 40);
+				  ssd1306_WriteString("				  ", Font_7x10, White); // clear line
+			  }
 		  }
 	  }
 
