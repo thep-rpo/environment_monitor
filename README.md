@@ -1,6 +1,6 @@
 # STM32 Environmental Desk Dashboard
 
-An interactive, rock-solid smart-desk dashboard built on an **STM32F103C8T6 (Blue Pill)**. This project tracks real-time environmental conditions and displays them cleanly on an SSD1306 OLED screen without electrical cross-talk or hardware instability.
+A smart-desk dashboard built on an **STM32F103C8T6 (Blue Pill)**. This project tracks real-time environmental conditions and displays them cleanly on an SSD1306 OLED screen without electrical cross-talk or hardware instability.
 
 ## Features
 
